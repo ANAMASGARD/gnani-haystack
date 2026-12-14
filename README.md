@@ -30,12 +30,6 @@ truncated and blank results to avoid silently indexing incomplete recordings.
 The default Haystack secret stores the environment variable name in pipeline YAML.
 Load pipelines only from trusted sources.
 
-## Development
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for offline checks. For live indexing tests,
-point `GNANI_TEST_AUDIO` at a short English WAV containing the word “museum” and run
-`GNANI_LIVE_TESTS=1 uv run pytest -m integration` with your API key set.
-
 ## Index a batch
 
 Use local recordings or public HTTPS URLs in one job. The SDK accepts inline audio
@@ -54,8 +48,7 @@ timestamps without speaker separation. An incomplete job raises an error before
 the writer receives any documents. For short clips `GnaniTranscriber` also accepts
 a Haystack `ByteStream` of WAV audio in `file_path`.
 
-See [model compatibility](docs/compatibility.md) for language options. To run the
-batch tests, also set `GNANI_TEST_AUDIO_2` to a second short English speech file.
+See [model compatibility](docs/compatibility.md) for language options.
 
 ## Generate speech
 
@@ -81,3 +74,51 @@ Connect `speech.audio` directly to the transcriber's `file_path` input for short
 Use a fast synchronous callback accepting one `bytes` argument. Chunks contain mono
 16-bit little-endian PCM at `sample_rate` (16 kHz by default). Both streaming paths
 buffer the complete utterance for the final WAV.
+
+## Chat with Evon
+
+```python
+from haystack_integrations.components.generators.gnani import GnaniChatGenerator
+
+chat = GnaniChatGenerator(generation_kwargs={"reasoning_effort": "none"})
+try:
+    reply = chat.run(
+        "भारत की राजधानी क्या है?", streaming_callback=lambda c: print(c.content, end="")
+    )
+    print()
+finally:
+    chat.close()
+```
+
+For asynchronous calls, await `run_async` and `close_async`. Pass Haystack tools to
+`chat.run(..., tools=[...])` to get tool calls, or use
+`Agent(chat_generator=chat, tools=[...])` to execute them. Evon supports one
+response per request. Only use `tool_choice="required"` with a single tool.
+See the [live Agent test](tests/integration/test_chat.py) for a ticket desk lookup.
+
+## Ask a spoken question
+
+[The audio RAG example](examples/audio_rag.py) transcribes short reference recordings,
+indexes their contents in memory, retrieves relevant passages with BM25 and sends
+the question and passages to Evon. Timbre reads the answer aloud into a WAV file.
+
+```bash
+uv run --extra llm python examples/audio_rag.py question.wav notice.wav --output answer.wav
+```
+
+Use English recordings of up to 30 seconds each. The first argument is the
+recorded question. Add one or more reference recordings after it.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for offline checks. To run the full live suite,
+set `GNANI_API_KEY` and provide two short English speech recordings. These tests
+send the clips to Gnani, submit two batch jobs and use API credits. Run them serially.
+
+```bash
+# notice.wav says “The museum opens on Friday. Tickets are available at the blue desk.”
+export GNANI_TEST_AUDIO=/path/to/notice.wav
+# question.wav asks “What day does the museum open?”
+export GNANI_TEST_AUDIO_2=/path/to/question.wav
+GNANI_LIVE_TESTS=1 uv run --all-extras pytest -m integration
+```

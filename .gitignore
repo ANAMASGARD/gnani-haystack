@@ -32,3 +32,4 @@ recordings/
 .vscode/
 .idea/
 .DS_Store
+/answer.wav
