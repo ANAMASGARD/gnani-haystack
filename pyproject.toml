@@ -1,0 +1,116 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gnani-haystack"
+version = "0.1.0.dev0"
+description = "Community Gnani AI speech and language integrations for Haystack"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Gaurav Chaudhary" }
+]
+keywords = [
+    "haystack",
+    "gnani",
+    "prisma",
+    "timbre",
+    "evon",
+    "speech-to-text",
+    "text-to-speech",
+    "voice-ai",
+    "rag"
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Multimedia :: Sound/Audio :: Speech"
+]
+
+dependencies = [
+    "haystack-ai>=3.6.0,<4",
+    "gnani-vachana>=0.12.0,<0.13"
+]
+
+[project.optional-dependencies]
+llm = [
+    "gnani-vachana[llm]>=0.12.0,<0.13"
+]
+
+[project.urls]
+Homepage = "https://github.com/ANAMASGARD/gnani-haystack"
+Repository = "https://github.com/ANAMASGARD/gnani-haystack"
+Issues = "https://github.com/ANAMASGARD/gnani-haystack/issues"
+Documentation = "https://github.com/ANAMASGARD/gnani-haystack#readme"
+"Gnani API Documentation" = "https://docs.gnani.ai/"
+"Haystack Documentation" = "https://docs.haystack.deepset.ai/"
+
+[dependency-groups]
+dev = [
+    "hatch",
+    "pytest",
+    "pytest-cov",
+    "pytest-asyncio",
+    "pytest-mock",
+    "ruff",
+    "pyright",
+    "build",
+    "twine"
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/haystack_integrations"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/examples",
+    "/docs",
+    "/README.md",
+    "/CONTRIBUTING.md",
+    "/LICENSE",
+    "/pyproject.toml"
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.11"
+typeCheckingMode = "basic"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "unit: Tests that do not require network access",
+    "integration: Tests that require live Gnani API access"
+]
+
+[tool.coverage.run]
+source = ["haystack_integrations"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

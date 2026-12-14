@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+
+# Virtual environments
+.venv*/
+venv/
+
+# Builds
+build/
+dist/
+.coverage
+htmlcov/
+coverage.xml
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# Generated data
+outputs/
+recordings/
+*.log
+
+# Editors
+.vscode/
+.idea/
+.DS_Store
