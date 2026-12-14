@@ -21,3 +21,16 @@ def test_index_audio(model):
     (document,) = store.filter_documents()
     assert "museum" in document.content.lower()
     assert document.meta["model"] == model
+
+
+def test_language_detection():
+    from pathlib import Path
+
+    from haystack.dataclasses import ByteStream
+
+    clip = ByteStream.from_file_path(Path(os.environ["GNANI_TEST_AUDIO"]))
+    (doc,) = GnaniTranscriber(language_code="indic-auto").run(
+        clip, language_candidates=["en-IN", "hi-IN"], keywords=["museum"]
+    )["transcription"]
+    assert "museum" in doc.content.lower()
+    assert doc.meta["detected_language_code"] == "en-IN"

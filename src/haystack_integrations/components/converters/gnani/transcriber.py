@@ -1,7 +1,8 @@
 from typing import Any, Self
 
 from haystack import Document, component, default_from_dict, default_to_dict
-from haystack.utils import Secret, deserialize_secrets_inplace
+from haystack.dataclasses import ByteStream
+from haystack.utils import Secret
 
 from gnani.stt import GnaniSTTClient
 
@@ -31,8 +32,22 @@ class GnaniTranscriber:
         self.timeout = timeout
 
     @component.output_types(transcription=list[Document])
-    def run(self, file_path: str) -> dict[str, list[Document]]:
-        """Transcribe a local audio file."""
+    def run(
+        self,
+        file_path: str | ByteStream,
+        *,
+        language_candidates: list[str] | None = None,
+        keywords: list[str] | None = None,
+        topic: str | None = None,
+        previous_text: str | None = None,
+        speaker_names: list[str] | None = None,
+        itn_native_numerals: bool = False,
+    ) -> dict[str, list[Document]]:
+        """Transcribe a local audio file or an in-memory WAV clip.
+
+        Prisma v3 accepts language candidates and context hints. Native
+        numeral formatting applies to v2.5 in transcribe mode.
+        """
 
         api_key = self.api_key.resolve_value()
 
@@ -45,12 +60,21 @@ class GnaniTranscriber:
             timeout=self.timeout,
         )
 
-        result = client.transcribe(
-            file_path,
-            language_code=self.language_code,
-            model=self.model,
-            format=self.transcription_format,
-        )
+        options: dict[str, Any] = {
+            "language_code": self.language_code,
+            "model": self.model,
+            "format": self.transcription_format,
+            "language_candidates": language_candidates,
+            "keywords": keywords,
+            "topic": topic,
+            "previous_text": previous_text,
+            "speaker_names": speaker_names,
+            "itn_native_numerals": itn_native_numerals,
+        }
+        if isinstance(file_path, ByteStream):
+            result = client.transcribe_bytes(file_path.data, **options)
+        else:
+            result = client.transcribe(file_path, **options)
 
         if result.get("success") is False:
             raise RuntimeError("Gnani transcription failed.")
@@ -94,10 +118,5 @@ class GnaniTranscriber:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
         """Restore a serialized component."""
-
-        deserialize_secrets_inplace(
-            data["init_parameters"],
-            keys=["api_key"],
-        )
 
         return default_from_dict(cls, data)
