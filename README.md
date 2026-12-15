@@ -48,7 +48,7 @@ timestamps without speaker separation. An incomplete job raises an error before
 the writer receives any documents. For short clips `GnaniTranscriber` also accepts
 a Haystack `ByteStream` of WAV audio in `file_path`.
 
-See [model compatibility](docs/compatibility.md) for language options.
+See [model compatibility](https://github.com/ANAMASGARD/gnani-haystack/blob/main/docs/compatibility.md) for language options.
 
 ## Generate speech
 
@@ -94,11 +94,11 @@ For asynchronous calls, await `run_async` and `close_async`. Pass Haystack tools
 `chat.run(..., tools=[...])` to get tool calls, or use
 `Agent(chat_generator=chat, tools=[...])` to execute them. Evon supports one
 response per request. Only use `tool_choice="required"` with a single tool.
-See the [live Agent test](tests/integration/test_chat.py) for a ticket desk lookup.
+See the [live Agent test](https://github.com/ANAMASGARD/gnani-haystack/blob/main/tests/integration/test_chat.py) for a ticket desk lookup.
 
 ## Ask a spoken question
 
-[The audio RAG example](examples/audio_rag.py) transcribes short reference recordings,
+[The audio RAG example](https://github.com/ANAMASGARD/gnani-haystack/blob/main/examples/audio_rag.py) transcribes short reference recordings,
 indexes their contents in memory, retrieves relevant passages with BM25 and sends
 the question and passages to Evon. Timbre reads the answer aloud into a WAV file.
 
@@ -111,7 +111,7 @@ recorded question. Add one or more reference recordings after it.
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for offline checks. To run the full live suite,
+See [CONTRIBUTING.md](https://github.com/ANAMASGARD/gnani-haystack/blob/main/CONTRIBUTING.md) for offline checks. To run the full live suite,
 set `GNANI_API_KEY` and provide two short English speech recordings. These tests
 send the clips to Gnani, submit two batch jobs and use API credits. Run them serially.
 
