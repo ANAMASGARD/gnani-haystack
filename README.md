@@ -1,3 +1,5 @@
+![Gnani AI × Haystack by deepset](https://raw.githubusercontent.com/ANAMASGARD/gnani-haystack/main/assets/gnani-haystack-banner.png)
+
 # Gnani AI for Haystack
 
 Build Haystack pipelines for multilingual audio with Gnani AI. This independent community
