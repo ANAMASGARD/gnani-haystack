@@ -56,3 +56,28 @@ a Haystack `ByteStream` of WAV audio in `file_path`.
 
 See [model compatibility](docs/compatibility.md) for language options. To run the
 batch tests, also set `GNANI_TEST_AUDIO_2` to a second short English speech file.
+
+## Generate speech
+
+```python
+from pathlib import Path
+from haystack_integrations.components.generators.gnani import GnaniSpeechGenerator
+
+speech = GnaniSpeechGenerator(model="timbre-v3.0", voice="Shivani", language="hi-IN")
+audio = speech.run(text="भारत की राजधानी नई दिल्ली है।")["audio"]
+audio.to_file(Path("answer.wav"))
+```
+
+For `timbre-v2.5`, use a matching voice such as `Pranav`. The default voices are
+`Shivani` for v3.0 and `Pranav` for v2.5. Both return a Haystack `ByteStream`.
+Connect `speech.audio` directly to the transcriber's `file_path` input for short clips.
+
+| Call | Transport | Output |
+| --- | --- | --- |
+| `speech.run(text)` | REST | WAV |
+| `speech.run(text, streaming_callback=on_audio)` | SSE | PCM chunks and final WAV |
+| `await speech.run_async(text, streaming_callback=on_audio)` | WebSocket | PCM chunks and final WAV |
+
+Use a fast synchronous callback accepting one `bytes` argument. Chunks contain mono
+16-bit little-endian PCM at `sample_rate` (16 kHz by default). Both streaming paths
+buffer the complete utterance for the final WAV.
