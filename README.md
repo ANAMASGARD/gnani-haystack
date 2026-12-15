@@ -3,18 +3,31 @@
 Build Haystack pipelines for multilingual audio with Gnani AI. This independent community
 integration uses the Gnani Vachana Python SDK. It is licensed under Apache-2.0.
 
-## Index a recording
+| Component | Transport | Output |
+| --- | --- | --- |
+| `GnaniTranscriber` | Prisma REST | One document for a short recording |
+| `GnaniBatchTranscriber` | Prisma batch | Documents per file, segment or speaker turn |
+| `GnaniRealtimeTranscriber` | Prisma WebSocket | A document as each utterance finishes |
+| `GnaniSpeechGenerator` | Timbre REST, SSE or WebSocket | Audio as a `ByteStream` and optional streamed chunks |
+| `GnaniChatGenerator` | Evon chat completions | Haystack chat messages and tool calls |
 
-Use Python 3.11–3.13 and [uv](https://docs.astral.sh/uv/). From this checkout,
-set `GNANI_API_KEY` in the environment and run the following commands with a short English clip.
+The speech components support Prisma and Timbre v2.5 and v3.0. They default to v3.0.
+
+## Installation
+
+Use Python 3.11–3.13. Install the integration with Evon chat support using
 
 ```bash
-uv sync --locked
-uv run python examples/audio_indexing.py recording.wav --language en-IN
+python -m pip install "gnani-haystack[llm]"
 ```
 
-The example sends the recording to Gnani and writes the transcript to an in-memory
-document store. Only use recordings you can share with the service. Live calls use credits.
+For speech alone, install `gnani-haystack`. Set `GNANI_API_KEY` in the environment
+before running the examples. Live calls send text or recordings to Gnani and use
+credits. Only use recordings you can share with the service.
+
+## Index a recording
+
+Try this with a short English recording named `recording.wav`.
 
 ```python
 from haystack_integrations.components.converters.gnani import GnaniTranscriber
@@ -46,9 +59,41 @@ for turn in batch.run(files=["interview.wav", "call.wav"])["transcription"]:
 Leave diarization off for one document per file. Use `split_segments=True` for
 timestamps without speaker separation. An incomplete job raises an error before
 the writer receives any documents. For short clips `GnaniTranscriber` also accepts
-a Haystack `ByteStream` of WAV audio in `file_path`.
+a Haystack `ByteStream` in `file_path`. Both components accept WAV, MP3, Ogg, FLAC,
+AAC and M4A in memory. Set the audio MIME type or use
+`ByteStream.from_file_path(path, guess_mime_type=True)`. An omitted MIME type means WAV.
+
+Use `await batch.run_async(files=clips, keywords=["museum"])` for asynchronous
+polling with Prisma v3.0. Pass a list of `ByteStream` objects, file paths or
+public URLs. Keep public URLs in a separate job. Both methods accept a per-job
+`callback_url` and wait for all results. Set `denoise=True` on the component for
+noisy recordings. For v2.5 use `bias_words` and `bias_score` to boost names.
 
 See [model compatibility](https://github.com/ANAMASGARD/gnani-haystack/blob/main/docs/compatibility.md) for language options.
+
+## Transcribe a live stream
+
+```python
+from pathlib import Path
+from haystack.dataclasses import ByteStream
+from haystack_integrations.components.converters.gnani import GnaniRealtimeTranscriber
+
+listener = GnaniRealtimeTranscriber(language_code="indic-auto", sample_rate=16000)
+result = listener.run(
+    audio=ByteStream.from_file_path(Path("recording.wav")),
+    language_candidates=["en-IN", "hi-IN"],
+    streaming_callback=lambda doc: print(doc.content),
+)
+documents = result["transcription"]
+```
+
+Supply a mono, 16-bit WAV at the selected sample rate for paced playback.
+For a live source, pass an async iterable of raw little-endian 16-bit mono PCM
+chunks to `await listener.run_async(audio=chunks)`. Raw PCM bytes work too.
+Use 8, 16, 44.1 or 48 kHz and keep sessions under 15 minutes including the
+final silence. End the iterable to flush the last utterance. The callback
+receives each completed document. Connect `transcription` to
+`DocumentWriter.documents` to index the full list when the session ends.
 
 ## Generate speech
 
@@ -71,9 +116,24 @@ Connect `speech.audio` directly to the transcriber's `file_path` input for short
 | `speech.run(text, streaming_callback=on_audio)` | SSE | PCM chunks and final WAV |
 | `await speech.run_async(text, streaming_callback=on_audio)` | WebSocket | PCM chunks and final WAV |
 
-Use a fast synchronous callback accepting one `bytes` argument. Chunks contain mono
-16-bit little-endian PCM at `sample_rate` (16 kHz by default). Both streaming paths
-buffer the complete utterance for the final WAV.
+The table shows the default `audio_format="wav"`. Use a fast synchronous callback
+accepting one `bytes` argument. For `wav` and `raw`, chunks contain mono 16-bit
+little-endian PCM at `sample_rate` (16 kHz by default). For `mp3`, `ogg` (Opus),
+`mulaw` and `alaw`, callbacks receive encoded bytes. Both streaming paths also
+return a complete `ByteStream`. G.711 µ-law and A-law always use 8 kHz.
+
+```python
+from pathlib import Path
+from haystack_integrations.components.generators.gnani import GnaniSpeechGenerator
+
+mp3 = GnaniSpeechGenerator(audio_format="mp3", bitrate="64k", language="en-IN")
+mp3.run("The museum opens on Friday.")["audio"].to_file(Path("notice.mp3"))
+```
+
+Connect `speech.audio` to `GnaniRealtimeTranscriber.audio` for WAV or raw PCM.
+Choose matching sample rates. Use REST or batch transcription for MP3 and Ogg.
+A pipeline passes the completed audio to the next component. Use callbacks
+for playback while audio is arriving.
 
 ## Chat with Evon
 

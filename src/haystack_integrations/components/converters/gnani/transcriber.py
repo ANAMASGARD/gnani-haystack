@@ -6,6 +6,8 @@ from haystack.utils import Secret
 
 from gnani.stt import GnaniSTTClient
 
+from ._audio import audio_filename
+
 
 @component
 class GnaniTranscriber:
@@ -43,7 +45,7 @@ class GnaniTranscriber:
         speaker_names: list[str] | None = None,
         itn_native_numerals: bool = False,
     ) -> dict[str, list[Document]]:
-        """Transcribe a local audio file or an in-memory WAV clip.
+        """Transcribe a local audio file or a ByteStream with an audio MIME type.
 
         Prisma v3 accepts language candidates and context hints. Native
         numeral formatting applies to v2.5 in transcribe mode.
@@ -72,7 +74,9 @@ class GnaniTranscriber:
             "itn_native_numerals": itn_native_numerals,
         }
         if isinstance(file_path, ByteStream):
-            result = client.transcribe_bytes(file_path.data, **options)
+            result = client.transcribe_bytes(
+                file_path.data, filename=audio_filename(file_path), **options
+            )
         else:
             result = client.transcribe(file_path, **options)
 

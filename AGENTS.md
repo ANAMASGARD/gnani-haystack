@@ -28,9 +28,10 @@ when changing components. Downstream pipelines and saved YAML depend on them.
 
 | Module | Contract |
 | --- | --- |
-| `converters/gnani/transcriber.py` | `GnaniTranscriber.run(file_path=...)` accepts a path string or WAV `ByteStream` for clips up to 30 seconds. Connect `transcription` to `DocumentWriter.documents`. Reject truncated or blank transcripts. |
-| `converters/gnani/batch.py` | `GnaniBatchTranscriber.run(files=[...])` accepts local recordings or public HTTPS URLs in one job. Return documents per file or timed segment. Preserve language, file, job and speaker metadata. Reject partial failures before indexing. |
-| `generators/gnani/speech.py` | `GnaniSpeechGenerator` returns a WAV `ByteStream` on `audio`. Sync calls use REST or SSE with a callback. Async calls use WebSocket. Callbacks take raw 16-bit mono PCM bytes. |
+| `converters/gnani/transcriber.py` | `GnaniTranscriber.run(file_path=...)` accepts a path string or audio `ByteStream` for clips up to 30 seconds. Connect `transcription` to `DocumentWriter.documents`. Reject truncated or blank transcripts. |
+| `converters/gnani/batch.py` | `GnaniBatchTranscriber.run(files=[...])` accepts file paths, audio `ByteStream` objects or public HTTPS URLs. Keep sync and async inputs identical. Return documents per file or timed segment. Preserve language, file, job and speaker metadata. Reject partial failures before indexing. |
+| `converters/gnani/realtime.py` | `GnaniRealtimeTranscriber` accepts WAV, PCM bytes or async PCM chunks. Pace 1,024-byte frames, flush with silence, close on cancellation and emit one document per utterance. |
+| `generators/gnani/speech.py` | `GnaniSpeechGenerator` returns a `ByteStream` (default WAV) on `audio`. Sync calls use REST or SSE with a callback. Async calls use WebSocket. Callbacks take raw 16-bit mono PCM for WAV and raw output, encoded bytes for MP3, Ogg and G.711. |
 | `generators/gnani/chat.py` | `GnaniChatGenerator` uses Haystack's OpenAIChatGenerator message and tool conversion with Gnani's lazy sync and async clients. Preserve `messages`, `replies`, streaming and Agent support. Close clients after use. |
 
 - Prisma v2.5 REST takes an explicit language. Prisma v3.0 supports

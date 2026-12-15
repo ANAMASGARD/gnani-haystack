@@ -129,3 +129,17 @@ def test_in_memory_audio(monkeypatch):
         ]
         assert call.call_args.args == (b"wav",)
         assert doc.meta["detected_language_code"] == "en-IN"
+
+
+def test_encoded_byte_stream(monkeypatch):
+    from haystack.dataclasses import ByteStream
+
+    monkeypatch.setenv("GNANI_API_KEY", "test-key")
+    with patch(CLIENT_PATH) as client:
+        call = client.return_value.transcribe_bytes
+        call.return_value = {"transcript": "Hello"}
+        GnaniTranscriber().run(ByteStream(b"audio", mime_type="audio/ogg; codecs=opus"))
+        assert call.call_args.kwargs["filename"] == "audio.ogg"
+        with pytest.raises(ValueError, match="MIME type"):
+            GnaniTranscriber().run(ByteStream(b"pcm", mime_type="audio/pcm"))
+        call.assert_called_once()

@@ -81,3 +81,49 @@ def test_pipeline_roundtrip(monkeypatch):
     batch = Pipeline.loads(data).get_component("batch")
     assert batch.speakers == 2
     assert batch.api_key.resolve_value() == "private-token"
+
+
+def test_uploads_and_context(transcribe):
+    from haystack.dataclasses import ByteStream
+
+    transcribe.return_value = result(full_transcript="Museum")
+    batch = GnaniBatchTranscriber(denoise=True, transcription_format="codemix")
+    files = [ByteStream(b"a", mime_type="audio/mpeg"), ByteStream(b"b")]
+    topic = "Questions about the museum opening hours"
+    batch.run(files, topic=topic, keywords=["museum"])
+    assert transcribe.call_args.args == ([("audio_0.mp3", b"a"), ("audio_1.wav", b"b")],)
+    options = transcribe.call_args.kwargs
+    assert options["topic"] == topic
+    assert options["keywords"] == ["museum"]
+    assert options["format"] == "codemix"
+    assert options["denoise"]
+
+
+async def test_async_batch(monkeypatch):
+    from gnani.stt import AsyncBatchFile, AsyncBatchResult
+
+    monkeypatch.setenv("GNANI_API_KEY", "test-key")
+    batch = GnaniBatchTranscriber(model="prisma-v2.5", multi_channel=True)
+    job = result(full_transcript="Hello")
+    with patch("gnani.stt.AsyncGnaniSTTBatchClient.transcribe") as call:
+        call.return_value = AsyncBatchResult(job.job, [AsyncBatchFile(job[0])])
+        docs = (await batch.run_async(["test.wav"], bias_words=["Hello"], bias_score=1.5))[
+            "transcription"
+        ]
+        assert docs[0].content == "Hello"
+        assert call.call_args.kwargs["bias_words"] == ["Hello"]
+        assert call.call_args.kwargs["bias_score"] == 1.5
+        assert call.call_args.kwargs["multi_channel"]
+        call.return_value = result("PARTIAL_FAILURE", full_transcript="partial")
+        with pytest.raises(RuntimeError, match="Incomplete"):
+            await batch.run_async(["test.wav"])
+
+
+def test_invalid_batch_options(monkeypatch):
+    monkeypatch.setenv("GNANI_API_KEY", "test-key")
+    with pytest.raises(ValueError, match="list of recordings"):
+        GnaniBatchTranscriber().run([])
+    with pytest.raises(ValueError, match="prisma-v3.0"):
+        GnaniBatchTranscriber(model="prisma-v2.5").run(["call.wav"], keywords=["name"])
+    with pytest.raises(ValueError, match="speaker_names"):
+        GnaniBatchTranscriber().run(["call.wav"], keywords=["name"], speaker_names=["Ram"])

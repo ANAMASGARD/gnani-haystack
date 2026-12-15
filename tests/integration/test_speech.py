@@ -49,3 +49,15 @@ def test_audio_round_trip():
     )
     transcript = result["listener"]["transcription"][0].content
     assert "दिल्ली" in transcript
+
+
+@pytest.mark.parametrize("fmt", ["mp3", "ogg"])
+def test_encoded_round_trip(fmt):
+    from haystack_integrations.components.converters.gnani import GnaniTranscriber
+
+    pipeline = Pipeline()
+    pipeline.add_component("speech", GnaniSpeechGenerator(audio_format=fmt, language="en-IN"))
+    pipeline.add_component("listener", GnaniTranscriber())
+    pipeline.connect("speech.audio", "listener.file_path")
+    result = pipeline.run({"speech": {"text": "The museum opens on Friday."}})
+    assert "friday" in result["listener"]["transcription"][0].content.lower()

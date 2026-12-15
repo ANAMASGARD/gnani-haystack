@@ -8,15 +8,31 @@ from haystack import component
 from haystack.dataclasses import ByteStream
 from haystack.utils import Secret
 
-from gnani.tts import AudioConfig, GnaniTTSClient, GnaniTTSRealtimeClient, GnaniTTSStreamClient
+from gnani.tts import (
+    AudioConfig,
+    GnaniTTSClient,
+    GnaniTTSRealtimeClient,
+    GnaniTTSStreamClient,
+    TTSAudioChunkEvent,
+    TTSCompletedEvent,
+)
+
+_MIME_TYPES = {
+    "wav": "audio/wav",
+    "raw": "audio/pcm",
+    "mp3": "audio/mpeg",
+    "ogg": "audio/ogg",
+    "mulaw": "audio/basic",
+    "alaw": "audio/alaw",
+}
 
 
 @component
 class GnaniSpeechGenerator:
-    """Synthesize a mono 16-bit WAV with Timbre.
+    """Synthesize speech with Timbre into a Haystack ByteStream.
 
-    The optional callback receives raw PCM bytes at the requested sample rate
-    and should return quickly. Both methods also return the complete WAV.
+    For WAV and raw output the callback receives mono 16-bit PCM bytes.
+    Other formats deliver encoded chunks. Both methods return the complete audio.
     """
 
     def __init__(
@@ -28,6 +44,8 @@ class GnaniSpeechGenerator:
         language: str | None = None,
         speed: float | None = None,
         sample_rate: int = 16000,
+        audio_format: str = "wav",
+        bitrate: str | None = None,
         base_url: str = "https://api.vachana.ai",
         timeout: int = 60,
     ) -> None:
@@ -40,20 +58,32 @@ class GnaniSpeechGenerator:
         self.voice = voice or ("Shivani" if model == "timbre-v3.0" else "Pranav")
         self.language = language
         self.speed = speed
-        self.sample_rate = sample_rate
+        if audio_format not in _MIME_TYPES:
+            raise ValueError(f"Expected audio_format in {', '.join(_MIME_TYPES)}")
+        if bitrate is not None and audio_format != "mp3":
+            raise ValueError("bitrate is only available for mp3")
+        self.audio_format = audio_format
+        self.bitrate = bitrate
+        self.sample_rate = 8000 if audio_format in ("mulaw", "alaw") else sample_rate
         self.base_url = base_url
         self.timeout = timeout
 
     def _request(self, text: str) -> dict[str, Any]:
         if not text.strip():
             raise ValueError("Speech synthesis requires non-empty text")
+        if len(text) > 2048:
+            raise ValueError("Timbre accepts up to 2048 characters per request")
         return {
             "text": text,
             "model": self.model,
             "voice": self.voice,
             "language": self.language,
             "speed": self.speed,
-            "audio_config": AudioConfig(sample_rate=self.sample_rate),
+            "audio_config": AudioConfig(
+                sample_rate=self.sample_rate,
+                container=self.audio_format,
+                bitrate=self.bitrate,
+            ),
         }
 
     @component.output_types(audio=ByteStream)
@@ -68,11 +98,11 @@ class GnaniSpeechGenerator:
             return self._output(client.synthesize(**request))
 
         stream = GnaniTTSStreamClient(key, base_url=self.base_url, timeout=self.timeout)
-        pcm = bytearray()
+        audio = bytearray()
         for chunk in stream.synthesize_stream(**request):
             streaming_callback(chunk)
-            pcm.extend(chunk)
-        return self._from_pcm(pcm)
+            audio.extend(chunk)
+        return self._from_chunks(audio)
 
     @component.output_types(audio=ByteStream)
     async def run_async(
@@ -81,25 +111,58 @@ class GnaniSpeechGenerator:
         """Stream over WebSocket with a total timeout in seconds."""
         request = self._request(text)
         client = GnaniTTSRealtimeClient(self.api_key.resolve_value(), base_url=self.base_url)
-        pcm = bytearray()
+        audio = bytearray()
         async with asyncio.timeout(self.timeout):
-            async for chunk in client.synthesize(**request):
-                if streaming_callback is not None:
-                    streaming_callback(chunk)
-                pcm.extend(chunk)
-        return self._from_pcm(pcm)
+            completed = False
+            async for event in client.synthesize_events(**request):
+                if isinstance(event, TTSAudioChunkEvent):
+                    if streaming_callback is not None:
+                        streaming_callback(event.data)
+                    audio.extend(event.data)
+                elif isinstance(event, TTSCompletedEvent):
+                    completed = True
+        if not completed:
+            raise RuntimeError("Timbre disconnected before synthesis finished")
+        return self._from_chunks(audio)
 
-    def _from_pcm(self, pcm: bytearray) -> dict[str, ByteStream]:
-        if not pcm or len(pcm) % 2:
+    def _from_chunks(self, audio: bytearray) -> dict[str, ByteStream]:
+        # The SDK removes WAV headers. Compressed chunks must stay encoded.
+        if self.audio_format != "wav":
+            return self._output(bytes(audio))
+        if not audio or len(audio) % 2:
             raise RuntimeError("Timbre returned empty or incomplete PCM audio")
         buffer = BytesIO()
         with wave.open(buffer, "wb") as wav:
             wav.setparams((1, 2, self.sample_rate, 0, "NONE", "not compressed"))
-            wav.writeframes(pcm)
+            wav.writeframes(audio)
         return self._output(buffer.getvalue())
 
     def _output(self, audio: bytes) -> dict[str, ByteStream]:
-        if not audio.startswith(b"RIFF") or audio[8:12] != b"WAVE" or len(audio) <= 44:
-            raise RuntimeError("Timbre returned invalid WAV audio")
-        meta = {"model": self.model, "voice": self.voice, "sample_rate": self.sample_rate}
-        return {"audio": ByteStream(data=audio, mime_type="audio/wav", meta=meta)}
+        meta = {"model": self.model, "voice": self.voice, "audio_format": self.audio_format}
+        if self.audio_format == "wav":
+            try:
+                with wave.open(BytesIO(audio), "rb") as wav:
+                    if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (
+                        1,
+                        2,
+                        self.sample_rate,
+                    ):
+                        raise RuntimeError("Timbre returned unexpected WAV parameters")
+                    if (
+                        not wav.getnframes()
+                        or len(wav.readframes(wav.getnframes())) != wav.getnframes() * 2
+                    ):
+                        raise RuntimeError("Timbre returned empty or incomplete WAV audio")
+            except (wave.Error, EOFError) as exc:
+                raise RuntimeError("Timbre returned invalid WAV audio") from exc
+        elif not audio or (self.audio_format == "raw" and len(audio) % 2):
+            raise RuntimeError("Timbre returned empty or incomplete audio")
+        # Compressed audio may be resampled by the encoder.
+        rate = "requested_sample_rate" if self.audio_format in ("mp3", "ogg") else "sample_rate"
+        return {
+            "audio": ByteStream(
+                data=audio,
+                mime_type=_MIME_TYPES[self.audio_format],
+                meta={**meta, rate: self.sample_rate},
+            )
+        }
