@@ -48,7 +48,25 @@ jobs:
           uv run --no-sync pytest -m "not integration"
 
       - name: Build package
-        run: uv build
+        run: uv build --no-sources
 
       - name: Validate distributions
-        run: uv run --no-sync twine check dist/*
+        run: uv run --no-sync twine check --strict dist/*
+
+      - name: Test the installed wheel
+        run: |
+          uv venv --python "${{ matrix.python-version }}" "$RUNNER_TEMP/wheel"
+          py="$RUNNER_TEMP/wheel/bin/python"
+          uv pip install --python "$py" dist/*.whl pytest pytest-asyncio
+          uv pip check --python "$py"
+          "$py" -I -m pytest -m "not integration"
+
+      - name: Save tested distributions for manual release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.python-version == '3.12'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ github.sha }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error

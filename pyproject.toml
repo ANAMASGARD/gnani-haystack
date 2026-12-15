@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gnani-haystack"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Community Gnani AI speech and language integrations for Haystack"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
