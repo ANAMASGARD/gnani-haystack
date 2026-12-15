@@ -35,3 +35,24 @@ Load pipelines only from trusted sources.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for offline checks. For live indexing tests,
 point `GNANI_TEST_AUDIO` at a short English WAV containing the word “museum” and run
 `GNANI_LIVE_TESTS=1 uv run pytest -m integration` with your API key set.
+
+## Index a batch
+
+Use local recordings or public HTTPS URLs in one job. The SDK accepts inline audio
+files up to 10 MiB each. The following example returns one document per speaker turn.
+
+```python
+from haystack_integrations.components.converters.gnani import GnaniBatchTranscriber
+
+batch = GnaniBatchTranscriber(language_code="indic-auto", diarization=True)
+for turn in batch.run(files=["interview.wav", "call.wav"])["transcription"]:
+    print(turn.meta["file_name"], turn.meta["start_time"], turn.meta["speaker_id"], turn.content)
+```
+
+Leave diarization off for one document per file. Use `split_segments=True` for
+timestamps without speaker separation. An incomplete job raises an error before
+the writer receives any documents. For short clips `GnaniTranscriber` also accepts
+a Haystack `ByteStream` of WAV audio in `file_path`.
+
+See [model compatibility](docs/compatibility.md) for language options. To run the
+batch tests, also set `GNANI_TEST_AUDIO_2` to a second short English speech file.

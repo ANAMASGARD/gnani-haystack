@@ -46,11 +46,13 @@ def test_transcription(monkeypatch, model):
         assert document.meta["provider"] == "gnani"
         assert document.meta["model"] == model
 
-        client.transcribe.assert_called_once_with(
-            "sample.wav",
-            language_code="hi-IN",
-            model=model,
-            format="verbatim",
+        client.transcribe.assert_called_once()
+        assert client.transcribe.call_args.args == ("sample.wav",)
+        options = client.transcribe.call_args.kwargs
+        assert (options["language_code"], options["model"], options["format"]) == (
+            "hi-IN",
+            model,
+            "verbatim",
         )
 
 
@@ -113,3 +115,17 @@ def test_missing_key(monkeypatch):
     monkeypatch.delenv("GNANI_API_KEY", raising=False)
     with pytest.raises(ValueError, match="GNANI_API_KEY"):
         GnaniTranscriber().run("sample.wav")
+
+
+def test_in_memory_audio(monkeypatch):
+    from haystack.dataclasses import ByteStream
+
+    monkeypatch.setenv("GNANI_API_KEY", "test-key")
+    with patch(CLIENT_PATH) as client:
+        call = client.return_value.transcribe_bytes
+        call.return_value = {"transcript": "Hello", "detected_language_code": "en-IN"}
+        (doc,) = GnaniTranscriber(language_code="indic-auto").run(ByteStream(b"wav"))[
+            "transcription"
+        ]
+        assert call.call_args.args == (b"wav",)
+        assert doc.meta["detected_language_code"] == "en-IN"
